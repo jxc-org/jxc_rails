@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.6.0
+
+### Added
+- `JxcRails::DeployEnv` (opt-in, loadable alone with `require "jxc_rails/deploy_env"`): `current` reads `DEPLOY_ENV`
+  (`production`, `staging`, `preview`; unset is production; anything else raises `JxcRails::ConfigurationError`),
+  `VersionApp` is a Rack app for `/version` (`{"sha":"<GIT_SHA>","env":"<env>"}`), and `guard!(databases:, host:,
+  test_only:)` is a start-up guard that stops staging and preview from running against production names, and
+  production from running with test names or settings. `rails_databases` lists the database names of the current
+  Rails environment without connecting. Nothing is wired by the Railtie.
+
 ## 0.5.0
 
 ### Added

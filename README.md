@@ -13,6 +13,7 @@ Shared Rails conventions for jxc-org applications (birthdaze, gigq, lumberlog, a
 - **`JxcRails::R2Storage`** — Cloudflare R2 as the standard Active Storage backend: an `r2` storage.yml block, a boot check, and `jxc_rails:storage:{install,check}` tasks. See [Storing files in R2](#storing-files-in-r2).
 - **`JxcRails::TimeZone`** — per-user IANA time zones: `Model` concern (validation + `effective_time_zone`), `ControllerConcern` (captures the `jxc_tz` cookie into a blank zone, never overwrites; wraps requests in `Time.use_zone`), `jxc_time_zone_capture_tag` view helper (inline script, no bundle), and `JxcRails::TimeZone.use_for(user) { ... }` for jobs/mailers. Default zone `c.time_zone.default` (`America/New_York`).
 - **`JxcRails::VariantProcessorCheck`** — boot-time guard that fails fast when a dependency bump drops the gem backing the configured ActiveStorage variant processor (e.g. `image_processing` 2.x dropping `ruby-vips`). Wired automatically by the Railtie; runs in `after_initialize` (incl. `assets:precompile`).
+- **`JxcRails::DeployEnv`** — which of production, staging or preview a process is (`DEPLOY_ENV`), a `/version` Rack page, and a start-up guard that keeps staging and preview off production data. Opt-in: nothing is wired for you. See [Deploy environments](#deploy-environments).
 
 ## Installation
 
@@ -87,6 +88,30 @@ Two layers, both shipped here so every app inherits them:
    real embedded image through the configured processor. Run it in CI (where
    libvips is installed), especially on `Gemfile`/`Gemfile.lock` changes, to also
    catch native-library and API breakage.
+
+## Deploy environments
+
+One image can run as `production` (the default), `staging` or `preview`, chosen by `DEPLOY_ENV`. `JxcRails::DeployEnv` is
+opt-in and loads on its own (`require "jxc_rails/deploy_env"`: standard library plus Rack). An app adds three lines:
+
+```ruby
+# config/routes.rb: answers GET/HEAD with {"sha":"<GIT_SHA>","env":"<DEPLOY_ENV>"} (no login, no database)
+mount JxcRails::DeployEnv::VersionApp => "/version"
+
+# config/initializers/deploy_env.rb: refuses to boot a test environment on production data, or production on test settings
+JxcRails::DeployEnv.guard!(databases: JxcRails::DeployEnv.rails_databases, host: ENV.fetch("APP_HOST"), # e.g. staging.example-app.home
+                           test_only: { "fake payments" => ENV["FAKE_PAYMENTS"] == "1" })
+
+# Dockerfile: GIT_SHA must be 40 lowercase hex characters, otherwise /version says "unknown"
+ARG GIT_SHA
+ENV GIT_SHA=$GIT_SHA
+```
+
+In staging and preview every database name must carry that environment (a part of the name, split on `_` and `-`,
+equals `staging` or `preview`, e.g. `example_app_staging`) and the host must start with it (`staging.example-app.home`).
+In production no database name or host may carry either, and every `test_only` entry must be `false`. A failure raises
+`JxcRails::ConfigurationError` listing every broken rule; it prints database names and the host, nothing else from the
+environment. A `DEPLOY_ENV` other than the three raises; `/version` shows `"env":"invalid"` instead of failing.
 
 ## Storing files in R2
 
@@ -369,6 +394,7 @@ All modules are implemented and in use by the Rails apps.
 
 | Module | Status | Used by |
 |---|---|---|
+| `DeployEnv` | implemented | — |
 | `HotwireNative` | implemented | birthdaze, costco-checker, gigq, lumberlog |
 | `PersistentLogin` | implemented | birthdaze, costco-checker, gigq, lumberlog |
 | `ShortCode` | implemented | birthdaze, gigq |
