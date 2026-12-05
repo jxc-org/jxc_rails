@@ -7,6 +7,7 @@ require "active_support/core_ext/object/blank"
 
 require_relative "jxc_rails/version"
 require_relative "jxc_rails/configuration"
+require_relative "jxc_rails/deploy_env"
 
 module JxcRails
   class Error < StandardError; end
