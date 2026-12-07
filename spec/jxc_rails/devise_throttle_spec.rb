@@ -71,6 +71,28 @@ module Users
   end
 end
 
+# Records every key rate_limit counts, so a spec can tell which limit tripped and what the key holds
+# on any Rails version (8.0's rate_limit notification carries neither the name nor the key).
+class RecordingStore
+  attr_reader :keys
+
+  def initialize
+    @store = ActiveSupport::Cache::MemoryStore.new
+    @keys = []
+  end
+
+  def increment(key, amount, **)
+    @keys << key
+    @store.increment(key, amount, **)
+  end
+
+  # Names of the limits whose count went past the configured limit ("jxc-ip", "jxc-email").
+  def tripped
+    limit = JxcRails.config.devise_throttle.limit
+    @keys.tally.select { |_, n| n > limit }.keys.map { |key| key.split(":")[2] }
+  end
+end
+
 RSpec.describe JxcRails::DeviseThrottle do
   include Rack::Test::Methods
 
@@ -81,8 +103,10 @@ RSpec.describe JxcRails::DeviseThrottle do
     ActiveSupport::Notifications.subscribe("rate_limit.action_controller") { |*, payload| throttled << payload }
   end
 
+  let(:store) { RecordingStore.new }
+
   around do |example|
-    JxcRails.config.devise_throttle.store = ActiveSupport::Cache::MemoryStore.new
+    JxcRails.config.devise_throttle.store = store
     subscriber
     example.run
   ensure
@@ -125,7 +149,7 @@ RSpec.describe JxcRails::DeviseThrottle do
       expect(throttled).to be_empty
 
       sign_in_post(email: "brand-new@example.com", ip: "203.0.113.5")
-      expect(throttled.map { |p| p[:name] }).to eq(["jxc-ip"])
+      expect(store.tripped).to eq(["jxc-ip"])
     end
 
     it "throttles one email guessed at from many IPs, ignoring case and spaces" do
@@ -133,14 +157,15 @@ RSpec.describe JxcRails::DeviseThrottle do
       expect(throttled).to be_empty
 
       sign_in_post(email: "parent@example.com", ip: "198.51.100.7")
-      expect(throttled.map { |p| p[:name] }).to eq(["jxc-email"])
+      expect(store.tripped).to eq(["jxc-email"])
     end
 
     it "keys the email limit on a digest, never the address itself" do
       11.times { |i| sign_in_post(email: "parent@example.com", ip: "203.0.113.#{i + 1}") }
 
-      expect(throttled.first[:cache_key]).not_to include("parent@example.com")
-      expect(throttled.first[:cache_key]).to include(Digest::SHA256.hexdigest("parent@example.com"))
+      email_keys = store.keys.grep(/:jxc-email:/).uniq
+      expect(email_keys).to eq(["rate-limit:users/sessions:jxc-email:#{Digest::SHA256.hexdigest("parent@example.com")}"])
+      expect(store.keys.join).not_to include("parent@example.com")
     end
 
     it "does not count a blank email against any email" do
@@ -199,7 +224,7 @@ RSpec.describe JxcRails::DeviseThrottle do
              { "REMOTE_ADDR" => "203.0.113.5" }
       end
 
-      expect(throttled.map { |p| p[:name] }).to eq(["jxc-ip"])
+      expect(store.tripped).to eq(["jxc-ip"])
       expect(last_response.location).to end_with("/users/sign_up")
       expect(ThrottleUser.count).to eq(10)
     ensure
@@ -213,6 +238,43 @@ RSpec.describe JxcRails::DeviseThrottle do
       11.times { sign_in_post(email: "parent@example.com", ip: "203.0.113.5") }
 
       expect(throttled).to be_empty
+    end
+  end
+
+  # Rails 8.0 runs `by:` and `with:` as `instance_exec(&proc)`, where a Symbol raises "no receiver
+  # given" (8.1 also accepts Symbols, so the dummy app above passes either way on 8.1). Capture what
+  # the concern hands rate_limit and run it the 8.0 way.
+  describe "rate_limit arguments under Rails 8.0's calling convention" do
+    let(:captured) { [] }
+    let(:controller_class) do
+      calls = captured
+      Class.new do
+        define_singleton_method(:rate_limit) { |**kwargs| calls << kwargs }
+        include JxcRails::DeviseThrottle
+
+        def params = { user: { email: "Parent@Example.com" } }
+        def flash = @flash ||= {}
+        def request = Struct.new(:format).new(Struct.new(:json?).new(false))
+        def redirect_back_or_to(*) = (@redirected = true)
+        attr_reader :redirected
+      end
+    end
+
+    it "passes callables that run with instance_exec and no receiver" do
+      controller = controller_class.new
+      captured.each do |kwargs|
+        %i[by with].each do |key|
+          next unless kwargs.key?(key)
+
+          expect(kwargs[key]).to be_a(Proc), "#{kwargs[:name]} #{key}: is #{kwargs[key].inspect}"
+          expect { controller.instance_exec(&kwargs[key]) }.not_to raise_error
+        end
+      end
+
+      email = captured.find { |kwargs| kwargs[:name] == "jxc-email" }
+      expect(controller.instance_exec(&email[:by])).to eq(Digest::SHA256.hexdigest("parent@example.com"))
+      expect(controller.redirected).to be(true)
+      expect(captured.map { |kwargs| kwargs[:name] }).to eq(%w[jxc-ip jxc-email])
     end
   end
 

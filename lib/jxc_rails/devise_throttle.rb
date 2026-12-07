@@ -44,14 +44,16 @@ module JxcRails
       end
     end
 
+    # `by:` and `with:` are lambdas, not Symbols: Rails 8.0 runs them with `instance_exec(&by)`, which
+    # raises "no receiver given" for a Symbol (Symbols work only from 8.1), and the gem supports 8.0.
     included do
       settings = JxcRails.config.devise_throttle
       store = Store.new(self)
 
       rate_limit to: settings.limit, within: settings.period, only: :create, name: "jxc-ip",
-                 store: store, with: :devise_throttled
+                 store: store, with: -> { devise_throttled }
       rate_limit to: settings.limit, within: settings.period, only: :create, name: "jxc-email",
-                 store: store, by: :devise_throttle_email_key, with: :devise_throttled,
+                 store: store, by: -> { devise_throttle_email_key }, with: -> { devise_throttled },
                  if: -> { devise_throttle_email.present? }
     end
 
