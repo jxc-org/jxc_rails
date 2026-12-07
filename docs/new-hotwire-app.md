@@ -8,6 +8,10 @@ any one of them happens to be built.
 every one of which was 8–19 days stale at the time. Re-derive before trusting any
 specific claim here; each section says which command produced it.
 
+> **`lumberlog` was archived on 2026-12-06** ([LUMBE-18](https://app.plane.so/max-projects/browse/LUMBE-18/)).
+> Its repo stays readable, so the measurements below still cite it, but it is no
+> longer a live app and nothing here asks you to copy from it. Three apps remain.
+
 > **Why this document exists, and the risk it carries.** The four apps disagree in
 > about a dozen places. Until now the only way to start app #5 was to copy whichever
 > app you opened first, which is how the disagreements got there. A guide fixes that —
@@ -188,7 +192,7 @@ $ cd ios && xcodegen generate && grep -c 'path-configuration' <App>.xcodeproj/pr
 |---|---|---|
 | birthdaze | symlink, resolves | 4 |
 | costco-checker | symlink, resolves | 4 |
-| lumberlog | real file | 4 |
+| lumberlog *(archived)* | real file | 4 |
 | **gigq** | **symlink, dangling** | **0** |
 
 xcodegen skips an unresolvable symlink **without warning**. `lumberlog` shows the
@@ -402,8 +406,10 @@ Hotwire.registerBridgeComponents([
 ])
 ```
 
-**Take these from `lumberlog`** — it has exactly the two, unencumbered. (`birthdaze`
-has six, `gigq` three.) This is the one place where following the template app leaves
+**Take these two from `gigq`** — its `NavButtonComponent.swift` and
+`NavMenuComponent.swift` are byte-identical to the unencumbered pair `lumberlog` had
+(checked 2026-12-06); leave its third, `FormComponent`, unless you need it.
+(`birthdaze` has six.) This is the one place where following the template app leaves
 you with less than the fleet standard.
 
 ### 2.4 `Info.plist` and entitlements  [CONVENTION]
@@ -573,7 +579,7 @@ One dependency, three spellings:
 | app | Gemfile |
 |---|---|
 | birthdaze | `tag: "v0.3.1"` |
-| lumberlog | `tag: "v0.3.1"` |
+| lumberlog *(archived)* | `tag: "v0.3.1"` |
 | gigq | `branch: "main"` |
 | costco-checker | *(no ref — tracks the default branch)* |
 
@@ -602,9 +608,7 @@ commands quoted above.
 |---|---|---|
 | `gigq` | `ios/GigQ/path-configuration.json` is a **dangling symlink**. Measured: absent from the generated project, absent from a built `.app`, and `AppDelegate` force-unwraps it. **Latent** — gigq has not been built for iOS yet, so this is a trap waiting on someone's first build, not damage already done | `a223a7c`, 2026-04-19 |
 | `gigq` | no `ios.yml` — which is why the above was never caught | — |
-| `lumberlog` | `ios.yml` triggers on `config/hotwire_native/**`, a path that does not exist there | — |
-| `lumberlog` | `ios.yml` has no pbxproj-vs-`project.yml` drift check | — |
-| `lumberlog` | `bundleIdPrefix: casa.coulter` is not a prefix of `com.lumber-log.app` | — |
+| `lumberlog` | Archived 2026-12-06, so its three findings will not be fixed: `ios.yml`'s inert `config/hotwire_native/**` filter, no pbxproj drift check, and `bundleIdPrefix: casa.coulter`. The lessons stay in §2.1 and Part 3 | — |
 | `costco-checker` | no `lefthook.yml`, unlike the other three | — |
 | `birthdaze`, `gigq` | `CODE_SIGN_IDENTITY: "iPhone Distribution"` (legacy name) | — |
 
