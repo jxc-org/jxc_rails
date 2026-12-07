@@ -4,6 +4,7 @@ Shared Rails conventions for jxc-org applications (birthdaze, gigq, lumberlog, a
 
 ## Modules
 
+- **`JxcRails::DeviseThrottle`** — Rails 8 `rate_limit` on Devise sign-in, password-reset and sign-up POSTs, per IP and per email (10 per 3 minutes by default), with a flash or a 429. See [Throttling Devise sign-in](#throttling-devise-sign-in-reset-and-sign-up).
 - **`JxcRails::HotwireNative`** — version-aware `path_configuration.json` for Hotwire Native clients, force-upgrade gating based on app version.
 - **`JxcRails::HotwireNative::Theme`** — native colors (`theme` + `background_color`) in the path-configuration settings, validated for WCAG contrast at boot. See [Native theme](#native-theme-in-the-path-configuration).
 - **`JxcRails::PersistentLogin`** — Devise `remember_me` auto-applied for Hotwire Native clients so mobile users aren't logged out after two weeks.
@@ -37,6 +38,81 @@ JxcRails.configure do |c|
   c.variant_processor_check.raise_environments = %w[production]
 end
 ```
+
+## Throttling Devise sign-in, reset and sign-up
+
+`JxcRails::DeviseThrottle` puts two Rails 8 `rate_limit`s on the `create` action of a Devise controller: one per
+client IP (`request.remote_ip`) and one per submitted email (stripped and downcased, stored in the cache key only as a
+SHA-256 digest; a blank email is not counted). Each allows `limit` POSTs per `period`, 10 per 3 minutes by default.
+Past either limit an HTML request is redirected back (or to the controller's `new` page) with
+`flash[:alert]`, and a JSON request gets `429 {"error": "..."}`. Nothing else in the controller changes: the
+`new` pages and every other action are not limited.
+
+### Adopting it
+
+1. Include it in each Devise controller the app actually has (`:database_authenticatable` gives sessions,
+   `:recoverable` passwords, `:registerable` registrations). Generate the ones the app doesn't override yet
+   (`bin/rails g devise:controllers users -c sessions passwords registrations`, then delete everything but the class)
+   and point `devise_for` at them:
+
+   ```ruby
+   class Users::SessionsController < Devise::SessionsController
+     include JxcRails::DeviseThrottle
+   end
+   # same for Users::PasswordsController < Devise::PasswordsController
+   # and Users::RegistrationsController < Devise::RegistrationsController
+
+   # config/routes.rb
+   devise_for :users, controllers: { sessions: "users/sessions", passwords: "users/passwords",
+                                     registrations: "users/registrations" }
+   ```
+
+2. Make sure the layout renders `flash[:alert]` on the sign-in, reset and sign-up pages, or the throttled user just
+   sees the form again.
+3. Raise the minimum password length while you are there: `config.password_length = 12..128` in
+   `config/initializers/devise.rb`. `:validatable` checks it only when a password is set, so existing users are not
+   forced to change theirs.
+4. Optional: change the limits or the message.
+
+   ```ruby
+   # config/initializers/jxc_rails.rb
+   JxcRails.configure do |c|
+     c.devise_throttle.limit  = 10          # read when a controller includes the concern
+     c.devise_throttle.period = 3.minutes
+     c.devise_throttle.store  = nil         # nil: Rails.cache, looked up per request
+   end
+   ```
+
+   ```yaml
+   # config/locales/en.yml
+   en:
+     jxc_rails:
+       devise_throttle:
+         too_many_attempts: "Too many attempts. Wait a few minutes and try again."
+   ```
+
+### The cache store matters
+
+`rate_limit` counts in the controller's `cache_store`, which is `Rails.cache`.
+
+- **Test:** the Rails default `:null_store` never counts, so nothing is ever throttled. A spec that exercises the
+  limit sets a store for its own duration (the store is looked up per request, so this works after boot):
+
+  ```ruby
+  around do |example|
+    JxcRails.config.devise_throttle.store = ActiveSupport::Cache::MemoryStore.new
+    example.run
+  ensure
+    JxcRails.config.devise_throttle.store = nil
+  end
+  ```
+
+  Without it, `c.devise_throttle.store` is nil and the controller's `cache_store` (`Rails.cache`) is used.
+- **Production:** the store must be shared by every process (Solid Cache, Redis). A per-process `:memory_store`
+  lets each Puma worker count on its own, multiplying the limit.
+- **Per IP is only as good as `request.remote_ip`.** Behind a proxy on a private address (a Cloudflare Tunnel's
+  `cloudflared`), Rails trusts `X-Forwarded-For` and sees the client. A proxy on a public address makes every client
+  one IP, and the IP limit then throttles everyone at once.
 
 ## Native theme in the path configuration
 

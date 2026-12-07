@@ -2,15 +2,31 @@
 
 module JxcRails
   class Configuration
-    attr_reader :hotwire_native, :persistent_login, :short_code, :system_specs, :time_zone, :variant_processor_check
+    attr_reader :devise_throttle, :hotwire_native, :persistent_login, :short_code, :system_specs, :time_zone, :variant_processor_check
 
     def initialize
+      @devise_throttle         = DeviseThrottleConfig.new
       @hotwire_native          = HotwireNativeConfig.new
       @persistent_login        = PersistentLoginConfig.new
       @short_code              = ShortCodeConfig.new
       @system_specs            = SystemSpecsConfig.new
       @time_zone               = TimeZoneConfig.new
       @variant_processor_check = VariantProcessorCheckConfig.new
+    end
+
+    # Limits for JxcRails::DeviseThrottle. Read when a controller includes the concern, so set them in an
+    # initializer.
+    class DeviseThrottleConfig
+      attr_accessor :limit, :period
+      # Cache store for the counts; nil uses the controller's cache_store (Rails.cache). Looked up per
+      # request, so a spec can set a MemoryStore here while the app's test cache stays :null_store.
+      attr_accessor :store
+
+      def initialize
+        @limit  = 10
+        @period = 3.minutes
+        @store  = nil
+      end
     end
 
     class HotwireNativeConfig

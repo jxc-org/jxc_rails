@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.6.0
+
+### Added
+- `JxcRails::DeviseThrottle` (JXCRA-17): include in a Devise sessions, passwords or registrations controller to
+  rate-limit `create` with Rails 8 `rate_limit`, per IP and per submitted email (SHA-256 digest in the cache key;
+  blank emails not counted), 10 per 3 minutes by default (`c.devise_throttle.limit` / `.period`). Past a limit:
+  HTML redirects back with `flash[:alert]`, JSON gets a 429. Counts go to `c.devise_throttle.store` or the
+  controller's `cache_store`, looked up per request so specs can set a memory store.
+
 ## 0.5.0
 
 ### Added

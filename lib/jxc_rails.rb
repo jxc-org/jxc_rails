@@ -28,6 +28,7 @@ module JxcRails
     end
   end
 
+  autoload :DeviseThrottle,  "jxc_rails/devise_throttle"
   autoload :FeatureFlags,    "jxc_rails/feature_flags"
   autoload :HotwireNative,   "jxc_rails/hotwire_native"
   autoload :PersistentLogin,       "jxc_rails/persistent_login"
