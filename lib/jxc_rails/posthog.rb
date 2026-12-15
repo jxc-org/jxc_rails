@@ -2,7 +2,7 @@
 
 module JxcRails
   module Posthog
-    DEFAULT_API_HOST = "https://abc.johnxcoulter.com"
+    DEFAULT_API_HOST = "https://abc.ideamaxing.com"
     DEFAULT_UI_HOST = "https://us.posthog.com"
 
     def self.api_host

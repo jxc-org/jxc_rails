@@ -23,7 +23,7 @@ RSpec.describe JxcRails::Posthog::Config do
 
       expect(client).to be_a(client_class)
       expect(client.options[:api_key]).to eq("phc_test")
-      expect(client.options[:host]).to eq("https://abc.johnxcoulter.com")
+      expect(client.options[:host]).to eq("https://abc.ideamaxing.com")
       expect(client.options[:feature_flags_polling_interval]).to eq(600)
       expect(client.options[:on_error]).to be_a(Proc)
     end

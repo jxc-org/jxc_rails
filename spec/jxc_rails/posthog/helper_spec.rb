@@ -45,7 +45,7 @@ RSpec.describe JxcRails::Posthog::Helper do
       expect(html).to start_with("<script>")
       expect(html).to include("posthog.init(")
       expect(html).to include("\"phc_test\"")
-      expect(html).to include('"api_host":"https://abc.johnxcoulter.com"')
+      expect(html).to include('"api_host":"https://abc.ideamaxing.com"')
       expect(html).to include('"ui_host":"https://us.posthog.com"')
     end
 
