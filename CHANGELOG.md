@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.1
+
+### Changed
+- `JxcRails::Posthog::Config.build_client` stamps `$geoip_disable: true` on every server event's properties by
+  default, via posthog-ruby's `before_send` (never in `$set` / `$set_once`). Pass `geoip_disable: false` to turn it
+  off, and `before_send:` to add your own hook (runs first; returning nil drops the event).
+
 ## 0.6.0
 
 ### Added
