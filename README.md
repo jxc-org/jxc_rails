@@ -11,6 +11,7 @@ Shared Rails conventions for jxc-org applications (birthdaze, gigq, lumberlog, a
 - **`JxcRails::ShortCode`** — `has_short_code` DSL for nanoid-style public identifiers with configurable alphabets.
 - **`JxcRails::SystemSpecs`** — makes browser specs tell the truth in CI: a missing browser **raises instead of skipping**, and viewports are named, applied with `resize_to`, and verified. See [Browser specs that don't lie](#browser-specs-that-dont-lie).
 - **`JxcRails::Push`** — push notifications over `action_push_native` (direct APNs): `Model` concern for `ApplicationPushDevice` (`register` upserts by token, `unregister` for sign-out), `ControllerConcern` for a devices controller. Skips sends with one log line while APNs credentials are unset. See [Push notifications](#push-notifications).
+- **`JxcRails::Posthog`** — one PostHog host for every app: `posthog_snippet` (browser) and `Config.build_client` (server, `$geoip_disable` stamped by default), both pointed at the managed reverse proxy. See [PostHog and its proxy](#posthog-and-its-proxy).
 - **`JxcRails::R2Storage`** — Cloudflare R2 as the standard Active Storage backend: an `r2` storage.yml block, a boot check, and `jxc_rails:storage:{install,check}` tasks. See [Storing files in R2](#storing-files-in-r2).
 - **`JxcRails::TimeZone`** — per-user IANA time zones: `Model` concern (validation + `effective_time_zone`), `ControllerConcern` (captures the `jxc_tz` cookie into a blank zone, never overwrites; wraps requests in `Time.use_zone`), `jxc_time_zone_capture_tag` view helper (inline script, no bundle), and `JxcRails::TimeZone.use_for(user) { ... }` for jobs/mailers. Default zone `c.time_zone.default` (`America/New_York`).
 - **`JxcRails::VariantProcessorCheck`** — boot-time guard that fails fast when a dependency bump drops the gem backing the configured ActiveStorage variant processor (e.g. `image_processing` 2.x dropping `ruby-vips`). Wired automatically by the Railtie; runs in `after_initialize` (incl. `assets:precompile`).
@@ -216,6 +217,35 @@ ApplicationPushDevice.unregister(owner: user, token: token)
 An APNs 410 or `BadDeviceToken` destroys the device (action_push_native does this itself). While `config/push.yml`
 has no APNs key, `device.push` logs one line and returns, so an app can deploy before the key exists. The token and
 payload are never logged.
+
+## PostHog and its proxy
+
+Every app sends PostHog traffic to one managed reverse proxy, `https://abc.ideamaxing.com`, set once in
+`JxcRails::Posthog::DEFAULT_API_HOST`. The browser snippet (`posthog_snippet`), the server client
+(`JxcRails::Posthog::Config.build_client`) and feature-flag polling all read `JxcRails::Posthog.api_host`, so a gem
+bump moves an app. The PostHog UI host defaults to `https://us.posthog.com`.
+
+- **Overrides win silently.** `POSTHOG_API_HOST` (and `POSTHOG_UI_HOST`) in an app's environment beat the default
+  through `ENV.fetch`. Before a move, check by key name that no deployment sets it, or that app stays on the old host
+  after the bump.
+- **Static sites aren't covered.** Astro sites load the browser library from their own config, not this gem; each one
+  needs its own PR.
+- **Server events drop GeoIP by default** (`geoip_disable: true`); pass `geoip_disable: false` to opt out.
+  `before_send` takes one hook or several; the stamp goes on last, so a hook can't undo it.
+
+### Moving the proxy (done once, 2026-12-16, from `abc.johnxcoulter.com`)
+
+1. Add the new managed proxy in PostHog and its DNS record. PostHog allows two proxies at once, so keep the old one:
+   there is no gap.
+2. Prove the new host before any app points at it: `/static/array.js` returns 200 at the same size as the old one, and
+   a POST to `/flags/?v=2` with a fake key returns 401.
+3. Change `DEFAULT_API_HOST` here, then bump the gem ref in each app and point each static site at the new host.
+4. After each deploy, fetch the live page and check which `api_host` it carries, then see fresh events from it in
+   PostHog.
+5. Only then delete the old proxy in PostHog and remove its DNS record.
+
+On a laptop with NextDNS on, PostHog domains resolve to `0.0.0.0`, which looks exactly like a broken proxy. Test from
+elsewhere, or check with `dscacheutil -q host -a name <host>`.
 
 ## Browser specs that don't lie
 
