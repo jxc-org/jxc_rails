@@ -233,6 +233,24 @@ bump moves an app. The PostHog UI host defaults to `https://us.posthog.com`.
 - **Server events drop GeoIP by default** (`geoip_disable: true`); pass `geoip_disable: false` to opt out.
   `before_send` takes one hook or several; the stamp goes on last, so a hook can't undo it.
 
+### What PostHog keeps about a visitor's IP
+
+Read this before a privacy policy or App Store answer says anything about IP addresses or location
+(learned on ideamaxing and gigq, 2026-12-20/21):
+
+- **Browser events reach PostHog with the visitor's IP.** A request through the managed proxy, or through a
+  site's own relay that forwards client headers, arrives with the visitor's address. PostHog's managed-proxy docs
+  don't say how it forwards the IP, so assume it does.
+- **"Discard client IP data"** (Project settings > IP data capture configuration) removes `$ip` before storage, but
+  **GeoIP runs first**: the `$geoip_*` location properties are still worked out and stored. The toggle is per
+  project; check it in the UI, because nothing in code shows it.
+- **`property_denylist: ["$ip"]` in posthog-js is a browser-side property filter.** PostHog doesn't document it as
+  covering the request's IP, so don't rely on it for that.
+- So **"we don't store your IP" is true only when the discard toggle is confirmed on**, and "no location" is also
+  true only when GeoIP is off (`$geoip_disable`, server events default above; browser events need it set on the
+  site). Otherwise say what happens, as ideamaxing's footer does: "Analytics via PostHog, including your approximate
+  location, worked out from your IP address."
+
 ### Moving the proxy (done once, 2026-12-16, from `abc.johnxcoulter.com`)
 
 1. Add the new managed proxy in PostHog and its DNS record. PostHog allows two proxies at once, so keep the old one:
