@@ -1,6 +1,6 @@
 # jxc_rails
 
-Shared Rails conventions for jxc-org applications (birthdaze, gigq, lumberlog, and future apps).
+Shared Rails conventions for jxc-org applications (birthdaze, costco-checker, gigq, and future apps).
 
 ## Modules
 
@@ -445,8 +445,8 @@ All modules are implemented and in use by the Rails apps.
 
 | Module | Status | Used by |
 |---|---|---|
-| `HotwireNative` | implemented | birthdaze, costco-checker, gigq, lumberlog |
-| `PersistentLogin` | implemented | birthdaze, costco-checker, gigq, lumberlog |
+| `HotwireNative` | implemented | birthdaze, costco-checker, gigq |
+| `PersistentLogin` | implemented | birthdaze, costco-checker, gigq |
 | `ShortCode` | implemented | birthdaze, gigq |
 | `R2Storage` | implemented | — |
 | `SystemSpecs` | implemented | — |
